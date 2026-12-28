@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from typing import Dict, Optional, Tuple
@@ -13,6 +14,7 @@ from discord.ext import commands
 from tocvoice.config import ALLOWED_RATES, VOICES
 from tocvoice.sanitizer import sanitize_text
 from tocvoice.settings import SettingsStore
+from tocvoice.tts import synthesize_speech_bytes
 from tocvoice.voice_manager import SpeechRequest, VoiceManager
 
 logger = logging.getLogger(__name__)
@@ -142,6 +144,16 @@ class TTSCog(commands.Cog):
         chosen_voice_key = voice.value if voice else guild_settings.voice_key
         chosen_voice = VOICES[chosen_voice_key]
 
+        # Start TTS synthesis immediately so it overlaps with Discord interaction ACK & voice connect
+        audio_task = asyncio.create_task(
+            synthesize_speech_bytes(
+                cleaned,
+                voice_key=chosen_voice_key,
+                rate=guild_settings.rate,
+            ),
+            name=f"tocvoice-tts-{guild.id}",
+        )
+
         await interaction.response.defer(thinking=False)
 
         try:
@@ -152,15 +164,20 @@ class TTSCog(commands.Cog):
                     voice_key=chosen_voice_key,
                     rate=guild_settings.rate,
                     author_name=interaction.user.display_name,
+                    audio_task=audio_task,
                 ),
             )
         except discord.ClientException as exc:
+            if not audio_task.done():
+                audio_task.cancel()
             await interaction.followup.send(
                 f"Không thể kết nối vào kênh thoại: `{exc}`",
                 ephemeral=True,
             )
             return
         except Exception as exc:
+            if not audio_task.done():
+                audio_task.cancel()
             logger.exception("Failed to enqueue /s in guild %s: %s", guild.id, exc)
             await interaction.followup.send(
                 f"Đã xảy ra lỗi khi kết nối kênh thoại (`{type(exc).__name__}: {exc}`). Vui lòng thử lại.",

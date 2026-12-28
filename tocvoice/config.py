@@ -36,6 +36,12 @@ VOICES: Dict[str, VoiceOption] = {
         edge_voice="vi-VN-NamMinhNeural",
         gtts_lang="vi",
     ),
+    "vi_google": VoiceOption(
+        key="vi_google",
+        label="Tiếng Việt - Chị Google (Siêu nhanh)",
+        edge_voice="",
+        gtts_lang="vi",
+    ),
     "en_female": VoiceOption(
         key="en_female",
         label="English - Jenny (Female)",
@@ -143,7 +149,7 @@ class BotConfig:
             default_rate = DEFAULT_RATE
 
         max_text_length = int(os.getenv("MAX_TEXT_LENGTH", "300"))
-        idle_timeout_seconds = int(os.getenv("IDLE_TIMEOUT_SECONDS", "300"))
+        idle_timeout_seconds = int(os.getenv("IDLE_TIMEOUT_SECONDS", "1800"))
         data_dir = Path(os.getenv("DATA_DIR", "data"))
         raw_ffmpeg = os.getenv("FFMPEG_EXECUTABLE", "ffmpeg").strip() or "ffmpeg"
         ffmpeg_executable = resolve_ffmpeg_executable(raw_ffmpeg)

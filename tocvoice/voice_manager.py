@@ -1,39 +1,41 @@
-"""Per-guild voice playback queue and connection lifecycle manager."""
+"""Per-guild low-latency voice playback queue and connection lifecycle manager."""
 
 from __future__ import annotations
 
 import asyncio
 import logging
-from dataclasses import dataclass
-from pathlib import Path
+import time
+from dataclasses import dataclass, field
 from typing import Dict
 
 import discord
 
-from tocvoice.audio import create_audio_source
-from tocvoice.tts import synthesize_speech
+from tocvoice.audio import create_audio_source_from_bytes
+from tocvoice.tts import synthesize_speech_bytes
 
 logger = logging.getLogger(__name__)
 
 
-@dataclass(frozen=True)
+@dataclass
 class SpeechRequest:
-    """Single queued TTS item for a guild."""
+    """Single queued TTS item for a guild with optional pre-started synthesis task."""
 
     text: str
     voice_key: str
     rate: str
     author_name: str
+    audio_task: asyncio.Task[bytes] | None = None
+    created_at: float = field(default_factory=time.perf_counter)
 
 
 class GuildVoicePlayer:
-    """Manages TTS queue, playback, and idle disconnect for a single guild."""
+    """Manages TTS queue, parallel pre-synthesis, playback, and idle disconnect for a guild."""
 
     def __init__(
         self,
         guild: discord.Guild,
         *,
-        idle_timeout_seconds: int = 300,
+        idle_timeout_seconds: int = 1800,
         ffmpeg_executable: str = "ffmpeg",
     ) -> None:
         self.guild = guild
@@ -59,7 +61,9 @@ class GuildVoicePlayer:
             or not self.queue.empty()
         )
 
-    async def ensure_connected(self, channel: discord.VoiceChannel | discord.StageChannel) -> discord.VoiceClient:
+    async def ensure_connected(
+        self, channel: discord.VoiceChannel | discord.StageChannel
+    ) -> discord.VoiceClient:
         """Connect to or move into the target voice channel."""
         async with self._lock:
             vc = self.voice_client
@@ -74,8 +78,24 @@ class GuildVoicePlayer:
         channel: discord.VoiceChannel | discord.StageChannel,
         request: SpeechRequest,
     ) -> int:
-        """Ensure voice connection and enqueue a speech request. Returns queue position."""
-        await self.ensure_connected(channel)
+        """Start TTS synthesis immediately in parallel with voice connection, then enqueue."""
+        if request.audio_task is None:
+            request.audio_task = asyncio.create_task(
+                synthesize_speech_bytes(
+                    request.text,
+                    voice_key=request.voice_key,
+                    rate=request.rate,
+                ),
+                name=f"tocvoice-tts-{self.guild.id}",
+            )
+
+        try:
+            await self.ensure_connected(channel)
+        except Exception:
+            if request.audio_task and not request.audio_task.done():
+                request.audio_task.cancel()
+            raise
+
         position = self.queue.qsize() + (1 if self.current_request is not None else 0)
         await self.queue.put(request)
         self._ensure_worker()
@@ -88,25 +108,23 @@ class GuildVoicePlayer:
                 name=f"tocvoice-worker-{self.guild.id}",
             )
 
-    async def _wait_for_voice_ready(self, vc: discord.VoiceClient, timeout: float = 3.0) -> None:
-        """Wait briefly for Discord DAVE E2EE session to finish handshake before sending audio."""
+    async def _wait_for_voice_ready(self, vc: discord.VoiceClient, timeout: float = 2.0) -> None:
+        """Return immediately if DAVE E2EE is ready, else wait briefly for handshake."""
         conn = getattr(vc, "_connection", None)
-        if conn is None:
+        if conn is None or getattr(conn, "can_encrypt", False):
             return
         deadline = asyncio.get_running_loop().time() + timeout
         while asyncio.get_running_loop().time() < deadline:
             if not vc.is_connected():
                 return
-            can_encrypt = getattr(conn, "can_encrypt", False)
-            dave_ver = getattr(conn, "dave_protocol_version", 0)
-            if can_encrypt:
+            if getattr(conn, "can_encrypt", False):
                 return
+            dave_ver = getattr(conn, "dave_protocol_version", 0)
             if dave_ver == 0 and getattr(conn, "dave_session", None) is None:
-                # Non-DAVE channel or handshake not started yet; give brief settle window
-                await asyncio.sleep(0.3)
+                await asyncio.sleep(0.15)
                 if getattr(conn, "dave_protocol_version", 0) == 0:
                     return
-            await asyncio.sleep(0.05)
+            await asyncio.sleep(0.02)
 
     async def _worker_loop(self) -> None:
         loop = asyncio.get_running_loop()
@@ -124,40 +142,44 @@ class GuildVoicePlayer:
                 return
 
             self.current_request = request
-            audio_path: Path | None = None
             try:
                 vc = self.voice_client
                 if not vc or not vc.is_connected():
+                    if request.audio_task and not request.audio_task.done():
+                        request.audio_task.cancel()
                     logger.info("Voice client disconnected before playing in guild %s.", self.guild.id)
                     continue
 
-                logger.info(
-                    "Synthesizing TTS in guild %s (voice=%s, rate=%s): %s",
-                    self.guild.id,
-                    request.voice_key,
-                    request.rate,
-                    request.text,
-                )
-                audio_path = await synthesize_speech(
-                    request.text,
-                    voice_key=request.voice_key,
-                    rate=request.rate,
-                )
-                logger.info(
-                    "Synthesized TTS file (%d bytes) for guild %s.",
-                    audio_path.stat().st_size,
-                    self.guild.id,
-                )
+                if request.audio_task is not None:
+                    audio_bytes = await request.audio_task
+                else:
+                    audio_bytes = await synthesize_speech_bytes(
+                        request.text,
+                        voice_key=request.voice_key,
+                        rate=request.rate,
+                    )
 
                 vc = self.voice_client
                 if not vc or not vc.is_connected():
                     continue
 
-                await self._wait_for_voice_ready(vc)
+                # Decode in RAM (~6ms) and wait for DAVE readiness in parallel
+                source, _ = await asyncio.gather(
+                    asyncio.to_thread(
+                        create_audio_source_from_bytes,
+                        audio_bytes,
+                        ffmpeg_executable=self.ffmpeg_executable,
+                    ),
+                    self._wait_for_voice_ready(vc),
+                )
+
                 conn = getattr(vc, "_connection", None)
+                latency_ms = (time.perf_counter() - request.created_at) * 1000.0
                 logger.info(
-                    "Starting TTS playback in guild %s | dave_ver=%s | can_encrypt=%s",
+                    "Playing TTS in guild %s | latency=%.0fms | bytes=%d | dave_ver=%s | can_encrypt=%s",
                     self.guild.id,
+                    latency_ms,
+                    len(audio_bytes),
                     getattr(conn, "dave_protocol_version", None),
                     getattr(conn, "can_encrypt", None),
                 )
@@ -169,24 +191,16 @@ class GuildVoicePlayer:
                         logger.error("Playback error in guild %s: %s", self.guild.id, err)
                     loop.call_soon_threadsafe(self._playback_done.set)
 
-                source = await asyncio.to_thread(
-                    create_audio_source,
-                    audio_path,
-                    ffmpeg_executable=self.ffmpeg_executable,
-                )
                 vc.play(source, after=_after_playback)
                 await self._playback_done.wait()
-                logger.info("Finished TTS playback in guild %s.", self.guild.id)
             except asyncio.CancelledError:
-                if audio_path:
-                    audio_path.unlink(missing_ok=True)
+                if request.audio_task and not request.audio_task.done():
+                    request.audio_task.cancel()
                 raise
             except Exception as exc:
                 logger.exception("Error playing TTS in guild %s: %s", self.guild.id, exc)
             finally:
                 self.current_request = None
-                if audio_path:
-                    audio_path.unlink(missing_ok=True)
                 self.queue.task_done()
 
     def skip(self) -> bool:
@@ -198,11 +212,13 @@ class GuildVoicePlayer:
         return False
 
     def clear_queue(self) -> int:
-        """Remove all pending items from the queue."""
+        """Remove all pending items from the queue and cancel their pre-synthesis tasks."""
         cleared = 0
         while not self.queue.empty():
             try:
-                self.queue.get_nowait()
+                item = self.queue.get_nowait()
+                if item.audio_task and not item.audio_task.done():
+                    item.audio_task.cancel()
                 self.queue.task_done()
                 cleared += 1
             except asyncio.QueueEmpty:
@@ -233,7 +249,7 @@ class VoiceManager:
     def __init__(
         self,
         *,
-        idle_timeout_seconds: int = 300,
+        idle_timeout_seconds: int = 1800,
         ffmpeg_executable: str = "ffmpeg",
     ) -> None:
         self._idle_timeout_seconds = idle_timeout_seconds

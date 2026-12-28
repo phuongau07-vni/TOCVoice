@@ -1,10 +1,11 @@
-"""Lightweight audio decoding and Opus loader (no FFmpeg binary required)."""
+"""Lightweight in-memory audio decoding and Opus loader (no FFmpeg binary required)."""
 
 from __future__ import annotations
 
 import io
 import logging
 import shutil
+import tempfile
 from pathlib import Path
 
 import discord
@@ -37,29 +38,41 @@ def ensure_opus_loaded() -> bool:
     return discord.opus.is_loaded()
 
 
-def create_audio_source(audio_path: Path, *, ffmpeg_executable: str = "ffmpeg") -> discord.AudioSource:
-    """Create a Discord AudioSource from an MP3 file.
-
-    Prefers in-memory miniaudio decoding + libopus (tiny footprint, no FFmpeg needed),
-    with automatic fallback to FFmpegOpusAudio if available.
-    """
+def create_audio_source_from_bytes(
+    audio_bytes: bytes,
+    *,
+    ffmpeg_executable: str = "ffmpeg",
+) -> discord.AudioSource:
+    """Decode MP3/WAV bytes directly in RAM (~6ms) into a Discord PCMAudio source."""
     try:
         import miniaudio
 
         if ensure_opus_loaded():
-            decoded = miniaudio.decode_file(
-                str(audio_path),
+            decoded = miniaudio.decode(
+                audio_bytes,
                 output_format=miniaudio.SampleFormat.SIGNED16,
                 nchannels=2,
                 sample_rate=48000,
             )
             return discord.PCMAudio(io.BytesIO(decoded.samples.tobytes()))
     except Exception as exc:
-        logger.warning("miniaudio decoding failed (%s); falling back to FFmpeg.", exc)
+        logger.warning("In-memory miniaudio decode failed (%s); falling back to FFmpeg.", exc)
 
     if shutil.which(ffmpeg_executable) or Path(ffmpeg_executable).is_file():
-        return discord.FFmpegOpusAudio(str(audio_path), executable=ffmpeg_executable)
+        return discord.FFmpegOpusAudio(
+            io.BytesIO(audio_bytes),
+            pipe=True,
+            executable=ffmpeg_executable,
+        )
 
     raise RuntimeError(
         "Không thể giải mã âm thanh: thiếu miniaudio/opuscodec và không tìm thấy FFmpeg."
+    )
+
+
+def create_audio_source(audio_path: Path, *, ffmpeg_executable: str = "ffmpeg") -> discord.AudioSource:
+    """Create a Discord AudioSource from an audio file on disk."""
+    return create_audio_source_from_bytes(
+        audio_path.read_bytes(),
+        ffmpeg_executable=ffmpeg_executable,
     )
