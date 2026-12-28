@@ -65,6 +65,21 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
+### Cách 3: Treo 24/7 trên VPS Linux Free (Ubuntu/Debian — 1 lệnh tự động)
+
+Phù hợp cho **Oracle Cloud Always Free**, **Google Cloud `e2-micro`**, hoặc bất kỳ VPS Ubuntu/Debian nào (chạy bằng `systemd`, tốn ~50MB RAM, tự động bật lại khi reboot):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/phuongau07-vni/TOCVoice/main/scripts/install_vps.sh -o install_vps.sh
+sudo bash install_vps.sh
+```
+
+Script sẽ tự cài Python, FFmpeg, Opus, hỏi nhập `DISCORD_TOKEN` (ẩn ký tự) và bật dịch vụ `tocvoice` chạy nền 24/7. Xem log bằng:
+
+```bash
+sudo journalctl -u tocvoice -f
+```
+
 ---
 
 ## Bước 3: Thêm TOCVoice vào máy chủ Discord
