@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Dict
 
@@ -15,10 +15,12 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class GuildSettings:
-    """Voice preferences for a single Discord server."""
+    """Voice and behavior preferences for a single Discord server."""
 
     voice_key: str = DEFAULT_VOICE_KEY
     rate: str = DEFAULT_RATE
+    auto_read_channel_id: int | None = None
+    greet_enabled: bool = True
 
 
 class SettingsStore:
@@ -53,7 +55,17 @@ class SettingsStore:
                     voice_key = self._default_voice
                 if rate not in ALLOWED_RATES:
                     rate = self._default_rate
-                self._cache[str(guild_id)] = GuildSettings(voice_key=voice_key, rate=rate)
+
+                raw_channel = entry.get("auto_read_channel_id")
+                auto_read_channel_id = int(raw_channel) if isinstance(raw_channel, int) else None
+                greet_enabled = bool(entry.get("greet_enabled", True))
+
+                self._cache[str(guild_id)] = GuildSettings(
+                    voice_key=voice_key,
+                    rate=rate,
+                    auto_read_channel_id=auto_read_channel_id,
+                    greet_enabled=greet_enabled,
+                )
         except Exception as exc:
             logger.warning("Failed to load guild settings from %s: %s", self._file_path, exc)
 
@@ -74,8 +86,7 @@ class SettingsStore:
     def set_voice(self, guild_id: int, voice_key: str) -> GuildSettings:
         if voice_key not in VOICES:
             raise ValueError(f"Unsupported voice key: {voice_key}")
-        current = self.get(guild_id)
-        updated = GuildSettings(voice_key=voice_key, rate=current.rate)
+        updated = replace(self.get(guild_id), voice_key=voice_key)
         self._cache[str(guild_id)] = updated
         self._save()
         return updated
@@ -83,8 +94,19 @@ class SettingsStore:
     def set_rate(self, guild_id: int, rate: str) -> GuildSettings:
         if rate not in ALLOWED_RATES:
             raise ValueError(f"Unsupported rate: {rate}")
-        current = self.get(guild_id)
-        updated = GuildSettings(voice_key=current.voice_key, rate=rate)
+        updated = replace(self.get(guild_id), rate=rate)
+        self._cache[str(guild_id)] = updated
+        self._save()
+        return updated
+
+    def set_auto_read_channel(self, guild_id: int, channel_id: int | None) -> GuildSettings:
+        updated = replace(self.get(guild_id), auto_read_channel_id=channel_id)
+        self._cache[str(guild_id)] = updated
+        self._save()
+        return updated
+
+    def set_greet_enabled(self, guild_id: int, enabled: bool) -> GuildSettings:
+        updated = replace(self.get(guild_id), greet_enabled=enabled)
         self._cache[str(guild_id)] = updated
         self._save()
         return updated

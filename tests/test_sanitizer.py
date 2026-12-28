@@ -37,3 +37,18 @@ def test_sanitize_truncates_at_word_boundary() -> None:
 
 def test_sanitize_empty() -> None:
     assert sanitize_text("   ***   ") == ""
+
+
+def test_expand_vietnamese_abbreviations_and_slang() -> None:
+    raw = "ae ơi mn vào 8h30 ko, mk dg afk brb tks nhìu nhé 50k"
+    cleaned = sanitize_text(raw)
+    assert cleaned == "anh em ơi mọi người vào 8 giờ 30 không, mình đang đi vắng đi lát quay lại cảm ơn nhiều nhé 50 nghìn"
+
+
+def test_abbreviations_do_not_corrupt_normal_words() -> None:
+    raw = "không sao đâu, kênh chung đang chơi bình thường 100%"
+    assert sanitize_text(raw) == "không sao đâu, kênh chung đang chơi bình thường 100%"
+
+
+def test_disable_slang_expansion_for_names() -> None:
+    assert sanitize_text("K Nguyen", expand_slang=False) == "K Nguyen"

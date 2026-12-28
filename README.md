@@ -5,13 +5,12 @@
 ## Tính năng chính
 
 - **`/s <text> [voice]`**: Đọc văn bản trong kênh thoại (Voice Channel) bạn đang tham gia. Tự động xếp hàng đợi (queue) khi nhiều người dùng cùng lúc.
+- **`/autoread <Bật|Tắt> [channel]`**: Chọn 1 kênh text để tự động đọc mọi tin nhắn mới của người đang trong phòng thoại mà không cần gõ `/s` *(cần bật Message Content Intent trong Developer Portal)*.
+- **`/greet <Bật|Tắt>`**: Tự động chào khi có người vào phòng và thông báo khi có người rời phòng thoại (mặc định đang bật).
 - **`/voice <name>`**: Đổi giọng đọc mặc định cho cả máy chủ (lưu lại theo từng server).
 - **`/speed <rate>`**: Chỉnh tốc độ đọc từ `-40%` đến `+60%`.
-- **`/skip`**: Bỏ qua câu đang đọc hiện tại.
-- **`/stop`**: Dừng đọc và xóa toàn bộ hàng đợi.
-- **`/leave`**: Cho bot rời khỏi kênh thoại.
-- **`/status`**: Xem giọng đọc, tốc độ, kênh hiện tại và số câu trong hàng đợi.
-- **Xử lý văn bản thông minh**: Tự đọc tên người được tag (`@user`), đổi link thành "liên kết", đổi custom emoji thành tên, bỏ markdown thừa.
+- **`/skip` / `/stop` / `/leave` / `/status`**: Bỏ qua câu, dừng đọc & xóa hàng đợi, rời phòng thoại, hoặc xem trạng thái hiện tại.
+- **Tự hiểu từ viết tắt & slang game**: Tự động mở rộng `ko`, `dc`, `ae`, `mn`, `ntn`, `tks`, `afk`, `brb`, `8h30`, `50k`... cùng tag `@user`/link/emoji thành lời nói tiếng Việt tự nhiên.
 - **Tự động rời kênh**: Rời kênh thoại khi mọi người đã thoát hết hoặc không có lệnh mới sau `IDLE_TIMEOUT_SECONDS` giây.
 
 ---

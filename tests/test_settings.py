@@ -31,3 +31,22 @@ def test_settings_rejects_invalid_values(tmp_path: Path) -> None:
         store.set_voice(1, "nonexistent")
     with pytest.raises(ValueError):
         store.set_rate(1, "+999%")
+
+
+def test_settings_autoread_and_greet_persistence(tmp_path: Path) -> None:
+    store_file = tmp_path / "guild_settings.json"
+    store = SettingsStore(store_file)
+
+    assert store.get(456).auto_read_channel_id is None
+    assert store.get(456).greet_enabled is True
+
+    store.set_auto_read_channel(456, 999888777)
+    store.set_greet_enabled(456, False)
+
+    reloaded = SettingsStore(store_file)
+    loaded = reloaded.get(456)
+    assert loaded.auto_read_channel_id == 999888777
+    assert loaded.greet_enabled is False
+
+    reloaded.set_auto_read_channel(456, None)
+    assert SettingsStore(store_file).get(456).auto_read_channel_id is None

@@ -5,10 +5,12 @@ from __future__ import annotations
 import logging
 import shutil
 import sys
+from pathlib import Path
 
 import discord
 from discord.ext import commands
 
+from tocvoice.audio import ensure_opus_loaded
 from tocvoice.cogs.tts_cog import TTSCog
 from tocvoice.config import BotConfig, build_invite_url
 from tocvoice.settings import SettingsStore
@@ -22,10 +24,11 @@ logger = logging.getLogger("tocvoice")
 
 
 class TOCVoiceBot(commands.Bot):
-    """Discord bot specialized in text-to-speech via /s."""
+    """Discord bot specialized in text-to-speech via /s and /autoread."""
 
-    def __init__(self, config: BotConfig) -> None:
+    def __init__(self, config: BotConfig, *, enable_message_content: bool = True) -> None:
         intents = discord.Intents.default()
+        intents.message_content = enable_message_content
         super().__init__(command_prefix="!", intents=intents)
         self.config = config
         self.settings_store = SettingsStore(
@@ -62,6 +65,7 @@ class TOCVoiceBot(commands.Bot):
             return
         invite_url = build_invite_url(self.application_id or self.user.id)
         logger.info("Logged in as %s (ID: %s)", self.user, self.user.id)
+        logger.info("Message Content Intent active: %s", self.intents.message_content)
         logger.info("Invite TOCVoice to your server: %s", invite_url)
         await self.change_presence(
             activity=discord.Activity(
@@ -79,9 +83,6 @@ def main() -> None:
         )
         sys.exit(1)
 
-    from pathlib import Path
-    from tocvoice.audio import ensure_opus_loaded
-
     opus_ready = ensure_opus_loaded()
     ffmpeg_ready = (
         shutil.which(config.ffmpeg_executable) is not None
@@ -89,8 +90,17 @@ def main() -> None:
     )
     logger.info("Audio backend ready | opus=%s | ffmpeg=%s", opus_ready, ffmpeg_ready)
 
-    bot = TOCVoiceBot(config)
-    bot.run(config.token, log_handler=None)
+    try:
+        bot = TOCVoiceBot(config, enable_message_content=True)
+        bot.run(config.token, log_handler=None)
+    except discord.PrivilegedIntentsRequired:
+        logger.warning(
+            "Chưa bật 'Message Content Intent' trong Discord Developer Portal -> Bot. "
+            "Bot vẫn sẽ chạy bình thường với /s và /greet; hãy bật Message Content Intent "
+            "rồi khởi động lại để dùng tính năng tự đọc kênh /autoread."
+        )
+        bot = TOCVoiceBot(config, enable_message_content=False)
+        bot.run(config.token, log_handler=None)
 
 
 if __name__ == "__main__":
