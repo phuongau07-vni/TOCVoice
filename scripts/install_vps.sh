@@ -13,8 +13,8 @@ fi
 
 echo "=== [1/5] Cài đặt gói hệ thống (Python, FFmpeg, Opus, Git) ==="
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -y
-apt-get install -y --no-install-recommends \
+apt-get -o DPkg::Lock::Timeout=120 update -y
+apt-get -o DPkg::Lock::Timeout=120 install -y --no-install-recommends \
   git \
   python3 \
   python3-venv \
