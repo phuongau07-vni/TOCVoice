@@ -38,7 +38,10 @@ async def synthesize_speech(
     tmp.close()
 
     try:
-        await _synthesize_edge(text, voice.edge_voice, rate, output_path)
+        await asyncio.wait_for(
+            _synthesize_edge(text, voice.edge_voice, rate, output_path),
+            timeout=12.0,
+        )
         if output_path.exists() and output_path.stat().st_size > 0:
             return output_path
         raise RuntimeError("edge-tts produced an empty audio file.")
