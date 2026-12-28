@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict
@@ -105,7 +106,8 @@ class BotConfig:
         max_text_length = int(os.getenv("MAX_TEXT_LENGTH", "300"))
         idle_timeout_seconds = int(os.getenv("IDLE_TIMEOUT_SECONDS", "300"))
         data_dir = Path(os.getenv("DATA_DIR", "data"))
-        ffmpeg_executable = os.getenv("FFMPEG_EXECUTABLE", "ffmpeg").strip() or "ffmpeg"
+        raw_ffmpeg = os.getenv("FFMPEG_EXECUTABLE", "ffmpeg").strip() or "ffmpeg"
+        ffmpeg_executable = resolve_ffmpeg_executable(raw_ffmpeg)
 
         return cls(
             token=token,
@@ -117,6 +119,18 @@ class BotConfig:
             data_dir=data_dir,
             ffmpeg_executable=ffmpeg_executable,
         )
+
+
+def resolve_ffmpeg_executable(preferred: str = "ffmpeg") -> str:
+    """Return system FFmpeg path if installed, else fall back to bundled imageio-ffmpeg."""
+    if shutil.which(preferred):
+        return preferred
+    try:
+        import imageio_ffmpeg
+
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return preferred
 
 
 def build_invite_url(client_id: int | str, permissions: int = BOT_PERMISSIONS_INT) -> str:

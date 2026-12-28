@@ -1,6 +1,15 @@
 """Tests for configuration loading and invite URL generation."""
 
-from tocvoice.config import BOT_PERMISSIONS_INT, DEFAULT_RATE, DEFAULT_VOICE_KEY, BotConfig, build_invite_url
+from pathlib import Path
+
+from tocvoice.config import (
+    BOT_PERMISSIONS_INT,
+    DEFAULT_RATE,
+    DEFAULT_VOICE_KEY,
+    BotConfig,
+    build_invite_url,
+    resolve_ffmpeg_executable,
+)
 
 
 def test_build_invite_url() -> None:
@@ -21,3 +30,8 @@ def test_bot_config_defaults(monkeypatch) -> None:
     assert cfg.guild_id is None
     assert cfg.default_voice == DEFAULT_VOICE_KEY
     assert cfg.default_rate == DEFAULT_RATE
+
+
+def test_resolve_ffmpeg_falls_back_to_bundled() -> None:
+    exe = resolve_ffmpeg_executable("nonexistent_ffmpeg_binary_xyz")
+    assert Path(exe).is_file()

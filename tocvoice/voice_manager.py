@@ -127,7 +127,7 @@ class GuildVoicePlayer:
                         logger.error("FFmpeg playback error in guild %s: %s", self.guild.id, err)
                     loop.call_soon_threadsafe(self._playback_done.set)
 
-                source = discord.FFmpegPCMAudio(
+                source = discord.FFmpegOpusAudio(
                     str(audio_path),
                     executable=self.ffmpeg_executable,
                 )

@@ -80,11 +80,15 @@ def main() -> None:
         )
         sys.exit(1)
 
-    if shutil.which(config.ffmpeg_executable) is None:
+    from pathlib import Path
+
+    if shutil.which(config.ffmpeg_executable) is None and not Path(config.ffmpeg_executable).is_file():
         logger.warning(
-            "Không tìm thấy '%s' trong PATH. TOCVoice cần FFmpeg để phát âm thanh vào kênh thoại.",
+            "Không tìm thấy '%s'. TOCVoice cần FFmpeg để phát âm thanh vào kênh thoại.",
             config.ffmpeg_executable,
         )
+    else:
+        logger.info("Using FFmpeg executable: %s", config.ffmpeg_executable)
 
     bot = TOCVoiceBot(config)
     bot.run(config.token, log_handler=None)
