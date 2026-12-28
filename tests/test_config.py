@@ -8,6 +8,7 @@ from tocvoice.config import (
     DEFAULT_VOICE_KEY,
     BotConfig,
     build_invite_url,
+    read_token_file,
     resolve_ffmpeg_executable,
 )
 
@@ -35,3 +36,17 @@ def test_bot_config_defaults(monkeypatch) -> None:
 def test_resolve_ffmpeg_falls_back_to_bundled() -> None:
     exe = resolve_ffmpeg_executable("nonexistent_ffmpeg_binary_xyz")
     assert Path(exe).is_file()
+
+
+def test_read_token_file_formats(tmp_path: Path) -> None:
+    kv_file = tmp_path / "kv.txt"
+    kv_file.write_text("# comment\nDISCORD_TOKEN=abc.123.xyz\n", encoding="utf-8")
+    assert read_token_file(kv_file) == "abc.123.xyz"
+
+    raw_file = tmp_path / "raw.txt"
+    raw_file.write_text("  raw.token.value  \n", encoding="utf-8")
+    assert read_token_file(raw_file) == "raw.token.value"
+
+    placeholder_file = tmp_path / "placeholder.txt"
+    placeholder_file.write_text("DISCORD_TOKEN=DAN_TOKEN_CUA_ANH_VAO_DAY\n", encoding="utf-8")
+    assert read_token_file(placeholder_file) == ""

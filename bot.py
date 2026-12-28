@@ -75,8 +75,7 @@ def main() -> None:
     config = BotConfig.from_env()
     if not config.token:
         logger.error(
-            "Thiếu biến môi trường DISCORD_TOKEN. "
-            "Hãy tạo file .env từ .env.example và dán Bot Token từ Discord Developer Portal."
+            "Thiếu DISCORD_TOKEN. Hãy mở file token.txt (hoặc .env) và dán Bot Token của TOCVoice vào."
         )
         sys.exit(1)
 

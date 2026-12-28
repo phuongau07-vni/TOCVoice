@@ -76,6 +76,38 @@ ALLOWED_RATES = ("-40%", "-20%", "-10%", "+0%", "+10%", "+20%", "+40%", "+60%")
 BOT_PERMISSIONS_INT = 3148800
 
 
+_PLACEHOLDER_TOKENS = {
+    "",
+    "your_discord_bot_token_here",
+    "dan_token_cua_anh_vao_day",
+    "dan_token_cua_ban_vao_day",
+}
+
+
+def _is_valid_token_value(value: str) -> bool:
+    cleaned = value.strip().strip('"').strip("'")
+    return cleaned.lower() not in _PLACEHOLDER_TOKENS
+
+
+def read_token_file(file_path: Path) -> str:
+    """Read DISCORD_TOKEN from a plain text file (supports KEY=VALUE or raw token)."""
+    if not file_path.is_file():
+        return ""
+    for raw_line in file_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "=" in line:
+            key, _, val = line.partition("=")
+            if key.strip() == "DISCORD_TOKEN":
+                candidate = val.strip().strip('"').strip("'")
+                return candidate if _is_valid_token_value(candidate) else ""
+        elif " " not in line:
+            candidate = line.strip('"').strip("'")
+            return candidate if _is_valid_token_value(candidate) else ""
+    return ""
+
+
 @dataclass(frozen=True)
 class BotConfig:
     """Runtime configuration loaded from environment variables."""
@@ -91,7 +123,14 @@ class BotConfig:
 
     @classmethod
     def from_env(cls) -> "BotConfig":
-        token = os.getenv("DISCORD_TOKEN", "").strip()
+        raw_token = os.getenv("DISCORD_TOKEN", "").strip().strip('"').strip("'")
+        token = raw_token if _is_valid_token_value(raw_token) else ""
+        if not token:
+            for candidate_path in (Path("token.txt"), Path(__file__).resolve().parent.parent / "token.txt"):
+                token = read_token_file(candidate_path)
+                if token:
+                    break
+
         raw_guild_id = os.getenv("DISCORD_GUILD_ID", "").strip()
         guild_id = int(raw_guild_id) if raw_guild_id.isdigit() else None
 
