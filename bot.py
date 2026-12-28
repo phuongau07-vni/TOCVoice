@@ -80,14 +80,14 @@ def main() -> None:
         sys.exit(1)
 
     from pathlib import Path
+    from tocvoice.audio import ensure_opus_loaded
 
-    if shutil.which(config.ffmpeg_executable) is None and not Path(config.ffmpeg_executable).is_file():
-        logger.warning(
-            "Không tìm thấy '%s'. TOCVoice cần FFmpeg để phát âm thanh vào kênh thoại.",
-            config.ffmpeg_executable,
-        )
-    else:
-        logger.info("Using FFmpeg executable: %s", config.ffmpeg_executable)
+    opus_ready = ensure_opus_loaded()
+    ffmpeg_ready = (
+        shutil.which(config.ffmpeg_executable) is not None
+        or Path(config.ffmpeg_executable).is_file()
+    )
+    logger.info("Audio backend ready | opus=%s | ffmpeg=%s", opus_ready, ffmpeg_ready)
 
     bot = TOCVoiceBot(config)
     bot.run(config.token, log_handler=None)

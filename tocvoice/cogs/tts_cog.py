@@ -140,7 +140,7 @@ class TTSCog(commands.Cog):
         except Exception as exc:
             logger.exception("Failed to enqueue /s in guild %s: %s", guild.id, exc)
             await interaction.followup.send(
-                "Đã xảy ra lỗi khi kết nối kênh thoại. Vui lòng thử lại.",
+                f"Đã xảy ra lỗi khi kết nối kênh thoại (`{type(exc).__name__}: {exc}`). Vui lòng thử lại.",
                 ephemeral=True,
             )
             return

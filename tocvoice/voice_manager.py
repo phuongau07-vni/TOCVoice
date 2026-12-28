@@ -10,6 +10,7 @@ from typing import Dict
 
 import discord
 
+from tocvoice.audio import create_audio_source
 from tocvoice.tts import synthesize_speech
 
 logger = logging.getLogger(__name__)
@@ -127,9 +128,10 @@ class GuildVoicePlayer:
                         logger.error("FFmpeg playback error in guild %s: %s", self.guild.id, err)
                     loop.call_soon_threadsafe(self._playback_done.set)
 
-                source = discord.FFmpegOpusAudio(
-                    str(audio_path),
-                    executable=self.ffmpeg_executable,
+                source = await asyncio.to_thread(
+                    create_audio_source,
+                    audio_path,
+                    ffmpeg_executable=self.ffmpeg_executable,
                 )
                 vc.play(source, after=_after_playback)
                 await self._playback_done.wait()
